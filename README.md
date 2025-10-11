@@ -1,10 +1,12 @@
 # TJ MVP Chat - Backend com PostgreSQL
 
-Backend de chatbot geral usando Node.js, TypeScript, Express, PostgreSQL e Google Gemini AI.
+Backend de chatbot jurídico com sistema de conversa guiada usando Node.js, TypeScript, Express, PostgreSQL e Google Gemini AI.
 
 ## 🤖 **Funcionalidades**
 
+- **Conversa Guiada**: Sistema de 4 estágios para orientação jurídica empática
 - **Chat Geral**: Responde qualquer tipo de pergunta usando Google Gemini AI
+- **Personas Específicas**: Otimizado para atender vulneráveis sociais
 - **Histórico de Conversa**: Mantém contexto das conversas anteriores
 - **Armazenamento Persistente**: PostgreSQL para histórico de mensagens
 - **API RESTful**: Endpoints simples e intuitivos
@@ -146,35 +148,143 @@ src/
 
 Endpoint principal para conversa com o chatbot.
 
-**Request:**
+**Request (Modo Guiado):**
 
 ```json
 {
   "sessionId": "unique-session-id",
-  "message": "Preciso decidir qual carro comprar"
+  "message": "Meu banco está me cobrando uma taxa que nunca contratei",
+  "useGuidedMode": true
 }
 ```
+
+**Response (Modo Guiado):**
+
+```json
+{
+  "success": true,
+  "sessionId": "unique-session-id",
+  "response": "Entendo que você está enfrentando uma cobrança indevida do banco. Isso é realmente frustrante e você tem direitos que podem te ajudar. Vamos resolver isso juntos, passo a passo...",
+  "stage": "OPTIONS",
+  "needsUserInput": true,
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+**Request (Modo Geral):**
+
+```json
+{
+  "sessionId": "unique-session-id",
+  "message": "Qual é a capital da França?",
+  "useGuidedMode": false
+}
+```
+
+**Response (Modo Geral):**
+
+```json
+{
+  "success": true,
+  "sessionId": "unique-session-id",
+  "response": "A capital da França é Paris.",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+### `GET /api/chat/history/:sessionId`
+
+Obtém o histórico completo da conversa com informações do estágio atual.
 
 **Response:**
 
 ```json
 {
+  "success": true,
   "sessionId": "unique-session-id",
-  "message": "Entendi que você precisa decidir sobre um carro. Qual é o seu orçamento?",
-  "currentNode": "coletando_orcamento",
-  "collectedData": {
-    "objetivo": "decidir qual carro comprar"
+  "history": [...],
+  "messageCount": 4,
+  "currentStage": "DETAILS",
+  "context": {
+    "problemType": "cobrança_indevida",
+    "selectedOption": "procon"
   }
 }
 ```
 
 ### `GET /api/chat/status/:sessionId`
 
-Obter status atual da conversa.
+Obtém o status atual da conversa.
+
+### `POST /api/chat/reset/:sessionId`
+
+Reseta uma conversa guiada para o estágio inicial.
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "message": "Conversa guiada resetada com sucesso",
+  "sessionId": "unique-session-id",
+  "newStage": "CONFIRMATION"
+}
+```
 
 ### `GET /health`
 
 Health check da aplicação.
+
+## 🧭 Sistema de Conversa Guiada
+
+O chatbot implementa um sistema de conversa guiada em 4 estágios:
+
+### Estágios da Conversa
+
+1. **CONFIRMATION**
+
+   - Confirma e contextualiza o problema do usuário
+   - Oferece empatia e validação
+   - Identifica o tipo de problema automaticamente
+
+2. **OPTIONS**
+
+   - Apresenta 4 opções de resolução disponíveis:
+     1. Negociação direta
+     2. Consumidor.gov.br
+     3. Procon
+     4. Defensoria Pública
+
+3. **DETAILS**
+
+   - Explica detalhes da opção escolhida
+   - Fornece informações específicas sobre custos, prazos e processos
+   - Adaptado para o nível de educação da persona
+
+4. **ACTION_PLAN**
+   - Fornece um plano de ação passo a passo
+   - Orientações práticas e diretas
+   - Links e contatos quando necessário
+
+### Personas Atendidas
+
+O sistema foi otimizado para personas vulneráveis:
+
+- **Maria da Paz**: Microempreendedora, 45 anos, ensino fundamental
+- **Lucas**: Estudante, 22 anos, ensino médio
+- **Juliana**: Mãe solteira, 35 anos, ensino médio
+- **Carlos**: Aposentado, 68 anos, pouca familiaridade com tecnologia
+
+### Tipos de Problemas Reconhecidos
+
+O sistema identifica automaticamente:
+
+- **Cobrança indevida**: Bancos, cartões, taxas não contratadas
+- **Problemas de garantia**: Produtos defeituosos, assistência técnica
+- **Pensão alimentícia**: Pagamento, execução, revisão
+- **Perturbação do sossego**: Vizinhos, som alto, barulho
+- **Direitos trabalhistas**: Demissão, rescisão, FGTS
+- **Negativação indevida**: CPF sujo sem motivo, limpar nome
 
 ## 🧠 Como Funciona
 
