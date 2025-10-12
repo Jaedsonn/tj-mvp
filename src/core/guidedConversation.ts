@@ -1,3 +1,10 @@
+import {
+  identifyProblemCategory,
+  getOptionsForCategory,
+  getOptionDetails,
+  ProblemCategory,
+} from "./knowledgeBase";
+
 export interface GuidedConversationState {
   sessionId: string;
   stage: "CONFIRMATION" | "OPTIONS" | "DETAILS" | "ACTION_PLAN";
@@ -8,7 +15,7 @@ export interface GuidedConversationState {
 }
 
 export interface GuidedResponse {
-  message: string;
+  messages: string[];
   stage: "CONFIRMATION" | "OPTIONS" | "DETAILS" | "ACTION_PLAN";
   needsUserInput: boolean;
   context?: Record<string, any>;
@@ -37,46 +44,63 @@ export function updateConversationState(
   conversationStates.set(sessionId, newState);
 }
 
+export function identifyProblemType(message: string): string {
+  const category = identifyProblemCategory(message);
+  return category.id;
+}
 
-
-export function extractSelectedOption(message: string): string | null {
+export function extractSelectedOption(
+  message: string,
+  categoryId?: string
+): string | null {
   const messageNormalized = message.toLowerCase();
 
-  // Busca por números (1, 2, 3, 4)
   const numberMatch = message.match(/(\d+)/);
-  if (numberMatch) {
+  if (numberMatch && categoryId) {
     const number = parseInt(numberMatch[1]);
-    const options = [
-      "negociação direta",
-      "consumidor.gov.br",
-      "procon",
-      "defensoria pública",
-    ];
-    return options[number - 1] || null;
+    const options = getOptionsForCategory(categoryId);
+    return options[number - 1]?.name || null;
   }
 
-  // Busca por palavras-chave
   if (
     messageNormalized.includes("negociar") ||
-    messageNormalized.includes("direta")
+    messageNormalized.includes("negociação") ||
+    messageNormalized.includes("direta") ||
+    messageNormalized.includes("acordo amigável") ||
+    messageNormalized.includes("amigável")
   ) {
-    return "negociação direta";
+    return "Acordo Extrajudicial (Amigável)";
   }
   if (
     messageNormalized.includes("consumidor") ||
-    messageNormalized.includes("gov") ||
-    messageNormalized.includes("online")
+    messageNormalized.includes("gov")
   ) {
-    return "consumidor.gov.br";
+    return "Consumidor.gov.br";
   }
   if (messageNormalized.includes("procon")) {
-    return "procon";
+    return "PROCON";
   }
   if (
     messageNormalized.includes("defensoria") ||
     messageNormalized.includes("gratuito")
   ) {
-    return "defensoria pública";
+    return "Defensoria Pública";
+  }
+  if (
+    messageNormalized.includes("notificação") ||
+    messageNormalized.includes("notificar") ||
+    messageNormalized.includes("cartório")
+  ) {
+    return "Notificação Extrajudicial";
+  }
+  if (
+    messageNormalized.includes("cejusc") ||
+    messageNormalized.includes("conciliação")
+  ) {
+    return "CEJUSCs";
+  }
+  if (messageNormalized.includes("sindicato")) {
+    return "Sindicatos Trabalhistas";
   }
 
   return null;
@@ -90,7 +114,7 @@ export function shouldMoveToNextStage(
 
   switch (currentStage) {
     case "CONFIRMATION":
-      return true; // Sempre move para OPTIONS após confirmação
+      return true;
 
     case "OPTIONS":
       return extractSelectedOption(userMessage) !== null;
@@ -106,7 +130,7 @@ export function shouldMoveToNextStage(
       );
 
     case "ACTION_PLAN":
-      return false; // Fim do fluxo
+      return false;
 
     default:
       return false;

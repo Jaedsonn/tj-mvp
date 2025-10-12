@@ -1,22 +1,13 @@
-/**
- * Interface for chat messages following Google Gemini format
- */
 export interface ChatMessage {
   role: "user" | "model";
   parts: { text: string }[];
 }
 
-/**
- * Simplified message format for database storage
- */
 export interface SimpleMessage {
   role: "user" | "model";
   content: string;
 }
 
-/**
- * Interface for general conversation state management
- */
 export interface ConversationState {
   sessionId: string;
   history: ChatMessage[];
@@ -25,18 +16,12 @@ export interface ConversationState {
   updatedAt: Date;
 }
 
-/**
- * Request schema for chat endpoint
- */
 export interface ChatRequest {
-  sessionId?: string; // Optional: will be auto-generated if not provided
+  sessionId?: string;
   message: string;
-  useHistory?: boolean; // Optional: whether to include conversation history
+  useHistory?: boolean;
 }
 
-/**
- * Response schema for chat endpoint
- */
 export interface ChatResponse {
   sessionId: string;
   message: string;
@@ -44,9 +29,6 @@ export interface ChatResponse {
   timestamp: string;
 }
 
-/**
- * Database conversation record interface
- */
 export interface ConversationRecord {
   id: string;
   session_id: string;
@@ -54,9 +36,6 @@ export interface ConversationRecord {
   updated_at: Date;
 }
 
-/**
- * Database message record interface
- */
 export interface MessageRecord {
   id: string;
   conversation_id: string;
@@ -65,9 +44,6 @@ export interface MessageRecord {
   created_at: Date;
 }
 
-/**
- * Conversation node mapping (legacy, kept for compatibility)
- */
 export interface ConversationNode {
   [key: string]: any;
 }

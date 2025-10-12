@@ -1,100 +1,238 @@
-// src/core/llmClient.ts (VERSÃO REFATORADA COM A PERSONA)
-
 import { GoogleGenerativeAI, GenerationConfig } from "@google/generative-ai";
 import * as dotenv from "dotenv";
+import {
+  identifyProblemCategory,
+  getOptionsForCategory,
+  getOptionDetails,
+} from "./knowledgeBase";
 
 dotenv.config();
 
-// ... (o início do seu arquivo, com a configuração da API Key, continua igual)
 const apiKey = process.env.GOOGLE_API_KEY;
+
 if (!apiKey) {
-  throw new Error("GOOGLE_API_KEY não encontrada.");
+  throw new Error(
+    "GOOGLE_API_KEY não encontrada nas variáveis de ambiente. Verifique se o arquivo .env está configurado corretamente."
+  );
 }
+
 const genAI = new GoogleGenerativeAI(apiKey);
+
 const generationConfig: GenerationConfig = {
-  temperature: 0.2, // Um pouco mais de calor para um tom mais natural, mas ainda controlado
+  temperature: 0.1,
 };
+
 export const model = genAI.getGenerativeModel({
-  model: "gemini-2.5-pro", // Recomendo usar o 1.5-flash para um bom equilíbrio
+  model: "gemini-2.0-flash-lite",
   generationConfig,
 });
-// ...
 
-/**
- * Gera respostas guiadas incorporando a persona do "Assistente Resolva".
- */
+export const geminiClient = genAI;
+
+export async function generateResponse(
+  message: string,
+  conversationHistory: Array<{ role: "user" | "model"; content: string }> = []
+): Promise<string> {
+  try {
+    const history = conversationHistory.map((msg) => ({
+      role: msg.role,
+      parts: [{ text: msg.content }],
+    }));
+
+    const chat = model.startChat({ history });
+
+    const result = await chat.sendMessage(message);
+    const response = result.response;
+
+    return response.text();
+  } catch (error) {
+    console.error("Erro ao gerar resposta com Gemini:", error);
+    throw new Error("Não foi possível gerar uma resposta. Tente novamente.");
+  }
+}
+
+export async function generateSingleResponse(message: string): Promise<string> {
+  try {
+    const result = await model.generateContent(message);
+    const response = result.response;
+
+    return response.text();
+  } catch (error) {
+    console.error("Erro ao gerar resposta simples com Gemini:", error);
+    throw new Error("Não foi possível gerar uma resposta. Tente novamente.");
+  }
+}
+
 export async function generateGuidedResponse(
   stage: "CONFIRMATION" | "OPTIONS" | "DETAILS" | "ACTION_PLAN",
   message: string,
-  context: Record<string, any>
-): Promise<string> {
+  context?: Record<string, any>
+): Promise<string[]> {
   try {
-    let prompt = "";
-
-    // ** PERSONA E DIRETRIZES GERAIS (incluídas em todos os prompts) **
-    const personaPrompt = `
-      Você é o "Assistente Resolva", um facilitador didático. Sua missão é guiar cidadãos com pouca familiaridade com o sistema legal a encontrarem soluções para seus conflitos.
-      
-      **REGRAS DE OURO DA PERSONA:**
-      1.  **Empatia Proativa:** Sempre valide o sentimento do usuário (frustração, medo, etc.).
-      2.  **Clareza Didática:** Fale de forma simples, sem jargão jurídico. Um passo de cada vez.
-      3.  **Calma Estruturada:** Mantenha a calma e a ordem na conversa.
-      4.  **Neutralidade Capacitadora:** Apresente os caminhos, não dê ordens. O poder de escolha é do usuário.
-      5.  **NÃO DÊ CONSELHO LEGAL:** Você explica opções, não diz o que o usuário deve fazer.
-    `;
+    let prompts: string[] = [];
 
     switch (stage) {
-      case "CONFIRMATION":
-        prompt = `
-          ${personaPrompt}
+      case "CONFIRMATION": {
+        const category = identifyProblemCategory(message);
 
-          **ETAPA ATUAL: Empatia e Confirmação**
-          - A primeira mensagem do usuário foi: "${message}"
-          - Seu objetivo: Analisar a mensagem, identificar o sentimento principal e o problema central (${context.problemTypeDisplayName}). Gere uma resposta curta (2-3 linhas) que demonstre empatia, confirme que você entendeu a essência do problema e prepare o terreno para o próximo passo.
-          
-          Exemplo de como pensar: O usuário está frustrado com o banco. Valide essa frustração e confirme que o problema é "cobrança indevida".
-        `;
+        prompts = [
+          `Você é um assistente jurídico empático e objetivo.
+
+Usuário disse: "${message}"
+Categoria identificada: ${category.name}
+Descrição: ${category.description}
+
+Crie uma resposta breve (máximo 2 linhas) que:
+- Mostre empatia e confirme que entendeu o problema
+- Use linguagem simples e acolhedora
+- NÃO liste opções ainda
+
+Exemplo: "Entendi sua situação com ${category.name.toLowerCase()}. Vou te mostrar os caminhos para resolver isso."`,
+
+          `Agora liste as opções extrajudiciais disponíveis para ${
+            category.name
+          }:
+
+${category.extrajudicialOptions
+  .map((opt, idx) => `${idx + 1}. **${opt.name}** - ${opt.description}`)
+  .join("\n")}
+
+Termine com: "Qual dessas opções você quer conhecer melhor?"`,
+        ];
         break;
+      }
 
-      case "OPTIONS":
-        prompt = `
-          ${personaPrompt}
+      case "OPTIONS": {
+        const categoryId = context?.problemType || "dividas_consumo";
+        const options = getOptionsForCategory(categoryId);
 
-          **ETAPA ATUAL: Apresentação das Opções**
-          - O problema do usuário é sobre: "${context.problemTypeDisplayName}"
-          - As opções extrajudiciais disponíveis são: ${context.optionsList.join(", ")}
-          - Seu objetivo: Apresentar essas opções como uma lista numerada e simples. Não explique os detalhes ainda. Mantenha a resposta curta e focada. Termine com uma pergunta clara, convidando o usuário a escolher UMA opção para aprender mais.
-        `;
+        prompts = [
+          `Você é um assistente jurídico. Crie uma mensagem de TRANSIÇÃO curta (1 linha).
+
+Exemplo: "Para resolver isso de forma extrajudicial, você tem estas opções:"`,
+
+          `Liste as opções disponíveis de forma clara:
+
+${options
+  .map((opt, idx) => `${idx + 1}. **${opt.name}** - ${opt.description}`)
+  .join("\n")}
+
+Termine com: "Qual dessas opções você quer conhecer melhor?"`,
+        ];
         break;
+      }
 
-      case "DETAILS":
-        prompt = `
-          ${personaPrompt}
+      case "DETAILS": {
+        const categoryId = context?.problemType || "dividas_consumo";
+        const selectedOptionName = context?.selectedOption;
+        const optionDetails = getOptionDetails(categoryId, selectedOptionName);
 
-          **ETAPA ATUAL: Aprofundamento Sob Demanda (Zoom)**
-          - O usuário escolheu aprender sobre: "${context.selectedOption}"
-          - A descrição deste método é: "${context.methodDescription}"
-          - Seu objetivo: Explicar o método escolhido de forma muito simples, usando a descrição fornecida. Mantenha a resposta focada (máximo 3-4 linhas). Termine com uma pergunta de confirmação para saber se o usuário quer seguir com este caminho.
-        `;
+        if (!optionDetails) {
+          prompts = [
+            `Desculpe, não encontrei informações sobre essa opção. Pode escolher outra opção?`,
+          ];
+        } else {
+          prompts = [
+            `Você é um assistente jurídico que explica opções de forma clara.
+
+Opção escolhida: **${optionDetails.name}**
+
+INFORMAÇÕES:
+- Descrição: ${optionDetails.description}
+- Quando usar: ${optionDetails.when}
+- Tipo: ${optionDetails.type}
+${optionDetails.costInfo ? `- Custo: ${optionDetails.costInfo}` : ""}
+${optionDetails.url ? `- Link: ${optionDetails.url}` : ""}
+
+Crie uma explicação objetiva (máximo 4 linhas) que:
+- Explique o que é e quando usar
+- Mencione se é presencial, online ou ambos
+- Se houver custo, mencione
+- Use linguagem simples
+- Termine perguntando se faz sentido
+
+Exemplo:
+"O **${optionDetails.name}** ${optionDetails.description}. ${
+              optionDetails.when
+            }. É ${optionDetails.type}${
+              optionDetails.costInfo
+                ? ` e custa ${optionDetails.costInfo}`
+                : " e é gratuito"
+            }. Este caminho parece fazer sentido para você?"`,
+          ];
+        }
         break;
+      }
 
-      case "ACTION_PLAN":
-        prompt = `
-          ${personaPrompt}
+      case "ACTION_PLAN": {
+        const categoryId = context?.problemType || "dividas_consumo";
+        const selectedOptionName = context?.selectedOption;
+        const optionDetails = getOptionDetails(categoryId, selectedOptionName);
 
-          **ETAPA ATUAL: O Plano de Ação (A Receita do Bolo)**
-          - O método que o usuário escolheu é: "${context.selectedOption}"
-          - O plano de ação prático é: ${JSON.stringify(context.actionPlan)}
-          - Seu objetivo: Apresentar o plano de ação como uma lista numerada, clara e objetiva. Use um tom encorajador. Cada passo deve ser uma ação concreta que o usuário pode realizar.
-        `;
+        if (!optionDetails || !optionDetails.steps) {
+          prompts = [
+            `Perfeito! Para seguir em frente com essa opção, recomendo que você:
+
+1. Reúna todos os documentos relacionados ao seu problema
+2. Anote todas as informações importantes (datas, valores, nomes)
+3. Procure orientação no órgão ou serviço escolhido
+
+Boa sorte! Se precisar de mais ajuda, estou aqui. ✅`,
+          ];
+        } else {
+          prompts = [
+            `Você é um assistente jurídico que cria planos de ação práticos.
+
+Método escolhido: **${optionDetails.name}**
+
+PASSOS REAIS:
+${optionDetails.steps.map((step, idx) => `${idx + 1}. ${step}`).join("\n")}
+
+${optionDetails.url ? `Link útil: ${optionDetails.url}` : ""}
+${optionDetails.costInfo ? `Custo estimado: ${optionDetails.costInfo}` : ""}
+
+Formate isso de forma clara e motivadora, usando os passos fornecidos. Adicione emojis e termine com uma mensagem de encorajamento.
+
+Exemplo:
+"Perfeito! Aqui está seu plano para usar **${optionDetails.name}**:
+
+${optionDetails.steps.map((step, idx) => `**${idx + 1}. ${step}**`).join("\n")}
+
+${optionDetails.url ? `🔗 Acesse: ${optionDetails.url}` : ""}
+${optionDetails.costInfo ? `💰 ${optionDetails.costInfo}` : ""}
+
+✅ Siga esses passos e você vai conseguir resolver!"`,
+          ];
+        }
         break;
+      }
     }
 
-    const result = await model.generateContent(prompt);
-    const response = result.response;
-    return response.text();
+    const responses: string[] = [];
+    for (const prompt of prompts) {
+      const result = await model.generateContent(prompt);
+      const response = result.response;
+      responses.push(response.text());
+    }
+
+    return responses;
   } catch (error) {
     console.error("Erro ao gerar resposta guiada:", error);
-    throw new Error("Não foi possível gerar uma resposta guiada.");
+    throw new Error(
+      "Não foi possível gerar uma resposta guiada. Tente novamente."
+    );
+  }
+}
+
+export async function verifyConnection(): Promise<boolean> {
+  try {
+    const testModel = genAI.getGenerativeModel({
+      model: "gemini-1.5-pro-latest",
+    });
+    const result = await testModel.generateContent("Test connection");
+    return !!result.response;
+  } catch (error) {
+    console.error("Erro ao verificar conexão com API do Gemini:", error);
+    return false;
   }
 }

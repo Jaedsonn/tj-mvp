@@ -10,7 +10,6 @@ import {
   shouldMoveToNextStage,
   GuidedResponse,
 } from "../core/guidedConversation";
-import { knowledgeBase } from '../core/knowledge'; 
 import { ChatResponse } from "../types";
 
 const router = Router();
@@ -23,7 +22,7 @@ const chatRequestSchema = z.object({
 async function handleGuidedConversation(
   sessionId: string,
   userMessage: string
-): Promise<GuidedResponse | undefined> {
+): Promise<GuidedResponse> {
   const currentState = getConversationState(sessionId);
 
   console.log(
@@ -32,98 +31,112 @@ async function handleGuidedConversation(
 
   switch (currentState.stage) {
     case "CONFIRMATION": {
-      const problemTypeKey = identifyProblemType(userMessage);
-      
-      // MUDANÇA 2: Busque o nome amigável da categoria na knowledgeBase
-      const problemTypeDisplayName = knowledgeBase[problemTypeKey]?.displayName || "seu problema";
+      const problemType = identifyProblemType(userMessage);
+      console.log(
+        `[TypeIdentifier] Problema classificado como: ${problemType}`
+      );
 
-      // MUDANÇA 3: Passe o nome amigável para o contexto do prompt
-      const response = await generateGuidedResponse(
-        currentState.stage,
+      const responses = await generateGuidedResponse(
+        "CONFIRMATION",
         userMessage,
-        { problemTypeDisplayName } // Passa o nome para a persona usar
+        { problemType }
       );
 
       updateConversationState(sessionId, {
         stage: "OPTIONS",
-        problemType: problemTypeKey, // Salva a chave interna
-        context: { problemTypeKey, problemTypeDisplayName }, // Salva ambos no contexto
+        problemType,
+        context: { problemType },
       });
 
       return {
-        message: response,
+        messages: responses,
         stage: "OPTIONS",
         needsUserInput: true,
-        context: { problemTypeKey, problemTypeDisplayName },
+        context: { problemType },
       };
     }
 
     case "OPTIONS": {
-        const selectedOption = extractSelectedOption(userMessage);
+      const selectedOption = extractSelectedOption(
+        userMessage,
+        currentState.problemType
+      );
 
-        if (!selectedOption) {
-            // ... (código para repetir as opções, se necessário)
-            // Para simplificar, vamos assumir que ele sempre escolhe uma opção válida
-        }
-
-        // MUDANÇA 4: Busque a descrição do método escolhido na knowledgeBase
-        const problemTypeKey = currentState.problemType!;
-        const method = knowledgeBase[problemTypeKey]?.extrajudicial.find((m:any) => m.name.toLowerCase() === selectedOption!.toLowerCase());
-        const methodDescription = method?.description || "Uma forma de resolver seu problema.";
-
-        const response = await generateGuidedResponse(
-            "DETAILS",
-            selectedOption!,
-            { ...currentState.context, selectedOption, methodDescription } // Passa a descrição para o prompt
+      if (!selectedOption) {
+        const responses = await generateGuidedResponse(
+          "OPTIONS",
+          userMessage,
+          currentState.context || {}
         );
 
-        updateConversationState(sessionId, {
-            stage: "DETAILS",
-            selectedOption:  selectedOption || undefined,
-            context: { ...currentState.context, selectedOption },
-        });
-
         return {
-            message: response,
-            stage: "DETAILS",
-            needsUserInput: true,
-            context: { ...currentState.context, selectedOption },
+          messages: responses,
+          stage: "OPTIONS",
+          needsUserInput: true,
+          context: currentState.context,
         };
+      }
+
+      const responses = await generateGuidedResponse(
+        "DETAILS",
+        selectedOption,
+        { ...currentState.context, selectedOption }
+      );
+
+      updateConversationState(sessionId, {
+        stage: "DETAILS",
+        selectedOption,
+        context: { ...currentState.context, selectedOption },
+      });
+
+      return {
+        messages: responses,
+        stage: "DETAILS",
+        needsUserInput: true,
+        context: { ...currentState.context, selectedOption },
+      };
     }
 
     case "DETAILS": {
-        if (shouldMoveToNextStage("DETAILS", userMessage)) {
+      if (shouldMoveToNextStage("DETAILS", userMessage)) {
+        const responses = await generateGuidedResponse(
+          "ACTION_PLAN",
+          userMessage,
+          currentState.context || {}
+        );
 
-            // MUDANÇA 5: Busque o plano de ação da knowledgeBase
-            const problemTypeKey = currentState.problemType!;
-            const selectedOption = currentState.selectedOption!;
-            const method = knowledgeBase[problemTypeKey]?.extrajudicial.find((m:any) => m.name.toLowerCase() === selectedOption.toLowerCase());
-            const actionPlan = method?.nextSteps || [];
+        updateConversationState(sessionId, {
+          stage: "ACTION_PLAN",
+          context: currentState.context,
+        });
 
-            const response = await generateGuidedResponse(
-                "ACTION_PLAN",
-                userMessage,
-                { ...currentState.context, actionPlan } // Passa o plano de ação para o prompt
-            );
+        return {
+          messages: responses,
+          stage: "ACTION_PLAN",
+          needsUserInput: false,
+          context: currentState.context,
+        };
+      } else {
+        const responses = await generateGuidedResponse(
+          "DETAILS",
+          userMessage,
+          currentState.context || {}
+        );
 
-            updateConversationState(sessionId, {
-                stage: "ACTION_PLAN",
-                context: currentState.context,
-            });
+        return {
+          messages: responses,
+          stage: "DETAILS",
+          needsUserInput: true,
+          context: currentState.context,
+        };
+      }
+    }
 
-            return {
-                message: response,
-                stage: "ACTION_PLAN",
-                needsUserInput: false,
-                context: currentState.context,
-            };
-        } else {
-           // ... (código para quando o usuário tem mais perguntas)
-        }
-    } case "ACTION_PLAN": {
-      // Conversation finished - return final message
+    case "ACTION_PLAN": {
       return {
-        message: "Ótimo! Se precisar de mais ajuda, pode começar uma nova conversa.",
+        messages: [
+          "Ótimo! Se precisar de mais ajuda, pode começar uma nova conversa.",
+        ],
         stage: "ACTION_PLAN",
         needsUserInput: false,
         context: currentState.context,
@@ -131,62 +144,52 @@ async function handleGuidedConversation(
     }
 
     default: {
-      // Invalid state, restart
       updateConversationState(sessionId, {
         stage: "CONFIRMATION",
         context: {},
       });
 
-      const response = await generateGuidedResponse(
+      const responses = await generateGuidedResponse(
         "CONFIRMATION",
         userMessage,
         {}
       );
 
       return {
-        message: response,
+        messages: responses,
         stage: "CONFIRMATION",
         needsUserInput: true,
         context: {},
       };
     }
-
-    // O restante da função continua igual
-    // ...
   }
 }
 
-
-/**
- * POST / - Guided conversation endpoint for legal problem resolution
- * This endpoint ONLY uses guided mode to help users solve legal problems extrajudicially
- */
 router.post("/", async (req: Request, res: Response) => {
   try {
     const {
       message,
-      sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      sessionId = `session_${Date.now()}_${Math.random()
+        .toString(36)
+        .substr(2, 9)}`,
     } = chatRequestSchema.parse(req.body);
 
     console.log(`Guided chat - Session: ${sessionId}, Message: ${message}`);
 
-    // Use guided conversation system
     const response = await handleGuidedConversation(sessionId, message);
 
-    // Save user message and assistant response to database
     await stateManager.addMessageToConversation(sessionId, "user", message);
-    await stateManager.addMessageToConversation(
-      sessionId,
-      "model",
-      response!.message
-    );
+
+    for (const msg of response.messages) {
+      await stateManager.addMessageToConversation(sessionId, "model", msg);
+    }
 
     res.json({
       success: true,
-      sessionId, // Return sessionId so client can continue conversation
-      response: response!.message,
-      stage: response!.stage,
-      needsUserInput: response!.needsUserInput,
+      sessionId,
+      messages: response.messages,
+      stage: response.stage,
+      needsUserInput: response.needsUserInput,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
@@ -207,9 +210,6 @@ router.post("/", async (req: Request, res: Response) => {
   }
 });
 
-/**
- * GET /status/:sessionId - Get conversation status
- */
 router.get("/status/:sessionId", async (req: Request, res: Response) => {
   try {
     const { sessionId } = req.params;
@@ -233,9 +233,6 @@ router.get("/status/:sessionId", async (req: Request, res: Response) => {
   }
 });
 
-/**
- * GET /history/:sessionId - Get conversation history
- */
 router.get("/history/:sessionId", async (req: Request, res: Response) => {
   try {
     const { sessionId } = req.params;
@@ -262,16 +259,12 @@ router.get("/history/:sessionId", async (req: Request, res: Response) => {
   }
 });
 
-/**
- * POST /reset/:sessionId - Reset guided conversation
- */
 router.post("/reset/:sessionId", async (req: Request, res: Response) => {
   try {
     const { sessionId } = req.params;
 
     console.log(`Resetting guided conversation for session: ${sessionId}`);
 
-    // Resetar o estado da conversa guiada
     updateConversationState(sessionId, {
       stage: "CONFIRMATION",
       problemType: undefined,

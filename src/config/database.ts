@@ -1,12 +1,8 @@
 import { Pool, PoolConfig } from "pg";
 import * as dotenv from "dotenv";
 
-// Load environment variables
 dotenv.config();
 
-/**
- * Database configuration interface
- */
 export interface DatabaseConfig {
   host: string;
   port: number;
@@ -15,9 +11,6 @@ export interface DatabaseConfig {
   database: string;
 }
 
-/**
- * Get database configuration from environment variables
- */
 function getDatabaseConfig(): DatabaseConfig {
   const requiredEnvVars = [
     "DB_HOST",
@@ -45,9 +38,6 @@ function getDatabaseConfig(): DatabaseConfig {
   };
 }
 
-/**
- * Create PostgreSQL connection pool configuration
- */
 function createPoolConfig(): PoolConfig {
   const dbConfig = getDatabaseConfig();
 
@@ -57,9 +47,9 @@ function createPoolConfig(): PoolConfig {
     user: dbConfig.user,
     password: dbConfig.password,
     database: dbConfig.database,
-    max: 20, // Maximum number of clients in the pool
-    idleTimeoutMillis: 30000, // How long a client is allowed to remain idle
-    connectionTimeoutMillis: 2000, // How long to wait when connecting
+    max: 20,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 2000,
     ssl:
       process.env.NODE_ENV === "production"
         ? { rejectUnauthorized: false }
@@ -67,14 +57,8 @@ function createPoolConfig(): PoolConfig {
   };
 }
 
-/**
- * PostgreSQL connection pool instance
- */
 export const pool = new Pool(createPoolConfig());
 
-/**
- * Test database connection
- */
 export async function testConnection(): Promise<boolean> {
   try {
     const client = await pool.connect();
@@ -89,9 +73,6 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
-/**
- * Execute a query with connection pool
- */
 export async function query(text: string, params?: any[]): Promise<any> {
   const start = Date.now();
 
@@ -114,9 +95,6 @@ export async function query(text: string, params?: any[]): Promise<any> {
   }
 }
 
-/**
- * Close database connection pool
- */
 export async function closePool(): Promise<void> {
   try {
     await pool.end();
@@ -126,9 +104,6 @@ export async function closePool(): Promise<void> {
   }
 }
 
-/**
- * Handle process exit to close database connections gracefully
- */
 process.on("SIGINT", async () => {
   await closePool();
   process.exit(0);
