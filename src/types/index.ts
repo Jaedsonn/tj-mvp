@@ -23,15 +23,13 @@ export interface ConversationState {
   messageCount: number;
   createdAt: Date;
   updatedAt: Date;
-  currentNode: string,
-  collectedData: any
 }
 
 /**
  * Request schema for chat endpoint
  */
 export interface ChatRequest {
-  sessionId: string;
+  sessionId?: string; // Optional: will be auto-generated if not provided
   message: string;
   useHistory?: boolean; // Optional: whether to include conversation history
 }
@@ -67,7 +65,9 @@ export interface MessageRecord {
   created_at: Date;
 }
 
-
-export interface ConversationNode{
-    [key: any]: any
+/**
+ * Conversation node mapping (legacy, kept for compatibility)
+ */
+export interface ConversationNode {
+  [key: string]: any;
 }

@@ -188,3 +188,17 @@ export async function addMessageToConversation(
     throw error;
   }
 }
+
+/**
+ * Export all state management functions as a single object
+ * for easier importing in other modules
+ */
+export const stateManager = {
+  loadConversationState,
+  updateConversationTimestamp,
+  getConversationHistory,
+  clearConversationState,
+  getActiveSessionIds,
+  getActiveConversationCount,
+  addMessageToConversation,
+};

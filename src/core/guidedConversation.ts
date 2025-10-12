@@ -37,66 +37,7 @@ export function updateConversationState(
   conversationStates.set(sessionId, newState);
 }
 
-export function identifyProblemType(message: string): string {
-  const messageNormalized = message.toLowerCase();
 
-  if (
-    messageNormalized.includes("cobrança") ||
-    messageNormalized.includes("taxa") ||
-    messageNormalized.includes("banco") ||
-    messageNormalized.includes("cartão")
-  ) {
-    return "cobrança_indevida";
-  }
-
-  if (
-    messageNormalized.includes("garantia") ||
-    messageNormalized.includes("defeito") ||
-    messageNormalized.includes("notebook") ||
-    messageNormalized.includes("produto") ||
-    messageNormalized.includes("empurra")
-  ) {
-    return "problemas_garantia";
-  }
-
-  if (
-    messageNormalized.includes("pensão") ||
-    messageNormalized.includes("alimentícia") ||
-    messageNormalized.includes("pai") ||
-    messageNormalized.includes("filho")
-  ) {
-    return "pensao_alimenticia";
-  }
-
-  if (
-    messageNormalized.includes("vizinho") ||
-    messageNormalized.includes("barulho") ||
-    messageNormalized.includes("som alto") ||
-    messageNormalized.includes("perturbação")
-  ) {
-    return "perturbacao_sossego";
-  }
-
-  if (
-    messageNormalized.includes("demitida") ||
-    messageNormalized.includes("rescisão") ||
-    messageNormalized.includes("aviso prévio") ||
-    messageNormalized.includes("fgts")
-  ) {
-    return "direitos_trabalhistas";
-  }
-
-  if (
-    messageNormalized.includes("negativado") ||
-    messageNormalized.includes("cpf") ||
-    messageNormalized.includes("nunca fui cliente") ||
-    messageNormalized.includes("limpar nome")
-  ) {
-    return "negativacao_indevida";
-  }
-
-  return "problema_geral";
-}
 
 export function extractSelectedOption(message: string): string | null {
   const messageNormalized = message.toLowerCase();
