@@ -1,4 +1,40 @@
-# Changelog - Cleanup e Melhorias
+# Changelog
+
+## [2.0.0] - 2026-12-06 - Refatoração completa
+
+### 🐛 Bugs corrigidos
+- **Estado da conversa guiada só em memória** (`Map`): era perdido a cada restart e não funcionava com mais de uma instância. Agora fica em `conversations.current_node` / `collected_data`, como o README já descrevia.
+- **Rate limit nunca aplicado**: o `apiLimiter` era criado, mas não registrado com `app.use`.
+- **Shutdown duplicado**: handlers de SIGINT/SIGTERM em dois arquivos chamavam `pool.end()` duas vezes. O servidor HTTP também não era fechado.
+- **Crash** `Cannot read properties of undefined (reading 'toLowerCase')` em `getOptionDetails` quando `selectedOption` era indefinido.
+- **Classificação errada**: a primeira keyword por substring decidia ("pai" casava com "país") e tudo que não casava ia para "Danos Morais". Agora a classificação é por pontuação, com palavra inteira e sem acentos, usa o Gemini como reserva e, se ainda assim não identificar, pergunta ao usuário.
+- **"sim" detectado por substring**: "assim", "simples", "não sei se é ok" avançavam para o plano de ação.
+- **Escolha de opção**: qualquer número na frase virava escolha ("tenho 2 filhos" → opção 2), e palavras-chave podiam devolver opções de outra categoria.
+- **Conversa travada** em ACTION_PLAN depois do plano; em DETAILS, um "não" regerava a mesma explicação.
+- **Race condition** ao criar conversa (SELECT + INSERT) e ao atualizar o estado: agora há upsert atômico e lock otimista (`version`, HTTP 409).
+- **Ordem de mensagens** ambígua: coluna `seq` (identity).
+- `/status` retornava `lastActivity = agora` em vez da última atividade real.
+- `llmClient` lançava exceção no import sem `GOOGLE_API_KEY`, derrubando a API inteira.
+- O modo geral (`useGuidedMode: false`) documentado no README não existia.
+- Dados da base: link do PROCON apontava para o consumidor.gov.br; o link do CEJUSC em Acidentes apontava para a página de notificação do CNJ; URLs tinham `utm_source=chatgpt.com`; "Ação Cível Pública" (termo incorreto) foi substituída por "Justiça Comum".
+
+### ✨ Melhorias
+- Arquitetura em camadas (domain / services / repositories / http / llm) com injeção de dependências.
+- O LLM só humaniza o texto: listas, passos, custos e links são determinísticos. Fallback quando o LLM falha (`degraded: true`).
+- Chamadas ao LLM em paralelo e com timeout. Migração para o SDK `@google/genai` (o `@google/generative-ai` foi descontinuado).
+- Proteção contra prompt injection (instrução de sistema + delimitação da mensagem).
+- Env validado com Zod; Helmet; CORS configurável; limite de payload; erros padronizados com `requestId`.
+- Logs estruturados (pino) sem conteúdo das mensagens dos usuários (LGPD).
+- `DELETE /api/chat/:sessionId` e `GET /health/ready`.
+- Migrations versionadas com advisory lock.
+- Express 5, TypeScript estrito, tsx, Dockerfile multi-stage e compose com volume e healthcheck.
+- 60 testes (unitários, API e integração com Postgres).
+
+### 🗑️ Removido
+- `knowledge.ts`, `typeIdentifier.ts` e `agents/*.disabled` (código morto e duplicado).
+- Dependências `dotenv` (usamos `process.loadEnvFile`) e `ts-node-dev` (sem manutenção).
+
+## Histórico anterior
 
 ## [2025-10-12] - Cleanup Completo
 
