@@ -1,12 +1,35 @@
 services:
   postgres:
-    image: postgres:latest
+    # Versão fixada: "latest" pode subir de major sozinho e quebrar o volume de dados.
+    image: postgres:17-alpine
     container_name: tj_chat
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_HOST: localhost
-      POSTGRES_PORT: 5432
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: tj_chat
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-tj_chat}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-tj_chat}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Opcional: `docker compose --profile app up -d` sobe a API junto.
+  api:
+    profiles: ["app"]
+    build: .
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      DB_HOST: postgres
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
